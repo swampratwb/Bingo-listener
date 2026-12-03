@@ -1,3 +1,14 @@
+None selected 
+
+Skip to content
+Using Gmail with screen readers
+Conversations
+6% of 15 GB used
+Terms · Privacy · Program Policies
+Last account activity: 0 minutes ago
+Open in 1 other location · Details
+bingo_listener_updated.html
+100%
 <!doctype html>
 <html lang="en">
 <head>
@@ -99,6 +110,7 @@ Your records are saved in this browser on this iPhone. Export the CSV periodical
  const letters=['B','I','N','G','O'];
  const $=id=>document.getElementById(id);
  let data=load(), listening=false, recognition=null, currentTranscript='', frequencySort='number';
+ let lastAcceptedSpeechCall=null;
  function load(){try{return JSON.parse(localStorage.getItem(STORE))||{sessions:[]}}catch(e){return {sessions:[]}}}
  function save(){localStorage.setItem(STORE,JSON.stringify(data))}
  function dateKey(){return new Date().toLocaleDateString('en-CA')}
@@ -109,7 +121,14 @@ Your records are saved in this browser on this iPhone. Export the CSV periodical
  function record(letter,n,source='speech'){
    letter=String(letter).toUpperCase();n=Number(n);const [lo,hi]=ranges[letter]||[];
    if(!lo||!Number.isInteger(n)||n<lo||n>hi){sayPending(letter,n);return false}
-   game().calls.push({letter,number:n,time:new Date().toISOString(),source});save();render();return true;
+   // Suppress the caller's immediate repeat, but count a later genuine repeat.
+   const now=Date.now(), key=letter+'-'+n;
+   if(source==='speech' && lastAcceptedSpeechCall && lastAcceptedSpeechCall.key===key && now-lastAcceptedSpeechCall.at<5000){
+     $('transcript').textContent=key+' repeated — counted once';
+     return false;
+   }
+   if(source==='speech') lastAcceptedSpeechCall={key,at:now};
+   game().calls.push({letter,number:n,time:new Date(now).toISOString(),source});save();render();return true;
  }
  function sayPending(letter,n){$('pendingArea').classList.remove('hidden');if(ranges[letter])$('pendingLetter').value=letter;if(Number.isInteger(Number(n))&&Number(n)>=1&&Number(n)<=75)$('pendingNumber').value=String(n)}
  function renderBoard(){
@@ -185,3 +204,4 @@ Your records are saved in this browser on this iPhone. Export the CSV periodical
 })();
 </script>
 </body></html>
+Displaying bingo_listener_updated.html.
