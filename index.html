@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#123b32">
+<title>Bingo Listener</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#17231f;background:#f4f6f3}
+*{box-sizing:border-box}body{margin:0;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom);max-width:760px;margin-inline:auto}
+header{padding:20px 4px 12px}h1{margin:0;font-size:28px} .sub{color:#62716a;margin-top:4px}
+.panel{background:white;border:1px solid #e1e7e2;border-radius:16px;padding:14px;margin:12px 0;box-shadow:0 2px 8px #163b3010}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.spread{justify-content:space-between}
+button,select,input{font:inherit;border-radius:11px;border:1px solid #cbd5ce;padding:11px 12px;background:white;color:inherit}
+button{font-weight:650;cursor:pointer}button.primary{background:#17634e;color:white;border-color:#17634e}button.danger{color:#a22;border-color:#e7caca}
+button:disabled{opacity:.45;cursor:not-allowed}.status{font-weight:700;color:#17634e}.muted{color:#68766f;font-size:13px}
+h2{font-size:18px;margin:0 0 10px}.board{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.colhead{background:#eaf0eb;font-weight:800;text-align:center;padding:8px;border-radius:8px}
+.cell{min-height:35px;border:1px solid #e1e7e2;border-radius:8px;display:grid;place-items:center;font-size:14px;background:#fff}
+.cell.called{background:#17634e;color:white;border-color:#17634e;font-weight:800}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stat{background:#f3f6f3;border-radius:10px;padding:10px}.stat b{display:block;font-size:22px}
+.log{max-height:190px;overflow:auto;font-variant-numeric:tabular-nums}.pill{display:inline-block;background:#edf3ef;border-radius:20px;padding:5px 9px;margin:3px;font-weight:650}
+#transcript{min-height:22px;overflow-wrap:anywhere}.hidden{display:none}
+label{font-size:13px;color:#59675f;display:block;margin-bottom:5px}
+input[type=text]{width:100%}
+footer{padding:10px 4px 24px;color:#66736c;font-size:12px;line-height:1.5}
+@media(min-width:600px){.cell{min-height:42px}}
+</style>
+</head>
+<body>
+<header><h1>🎱 Bingo Listener</h1><div class="sub">Traditional 75-ball bingo · Game-by-game history</div></header>
+
+<section class="panel">
+  <div class="row spread"><div><div class="muted">CURRENT SESSION</div><strong id="sessionDate"></strong></div><span id="listenStatus" class="status">Not listening</span></div>
+  <div class="row" style="margin-top:12px">
+    <button id="listenBtn" class="primary">Start listening</button>
+    <button id="stopBtn" disabled>Stop listening</button>
+    <button id="newGameBtn">New game</button>
+  </div>
+  <p class="muted" id="supportNote">Allow microphone access when prompted. Keep this page open while calls are being made.</p>
+  <div class="muted">Current game: <strong id="gameLabel">Game 1</strong></div>
+  <div style="margin-top:10px"><label>What the microphone heard</label><div id="transcript">Waiting for a call…</div></div>
+  <div id="pendingArea" class="hidden" style="margin-top:10px">
+    <div class="muted">I couldn't confidently identify a letter-and-number pair. Add it manually:</div>
+    <div class="row" style="margin-top:6px">
+      <select id="pendingLetter"><option>B</option><option>I</option><option>N</option><option>G</option><option>O</option></select>
+      <select id="pendingNumber"></select>
+      <button id="addPending" class="primary">Record call</button>
+    </div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="row spread"><h2>Number board</h2><span class="muted" id="calledCount">0 of 75 called</span></div>
+  <div class="board" id="board"></div>
+  <div class="muted" style="margin-top:9px">A number is recorded only when its bingo letter and valid range are recognized. Duplicate calls are retained in the call log but don't increase the unique count.</div>
+</section>
+
+<section class="panel">
+  <h2>Current game</h2>
+  <div class="stats">
+    <div class="stat"><b id="totalCalls">0</b><span class="muted">Calls</span></div>
+    <div class="stat"><b id="uniqueCalls">0</b><span class="muted">Unique</span></div>
+    <div class="stat"><b id="gameCount">1</b><span class="muted">Game</span></div>
+  </div>
+  <div class="muted" style="margin:12px 0 6px">Recent calls</div>
+  <div id="recentCalls" class="log">No calls recorded yet.</div>
+</section>
+
+<section class="panel">
+  <div class="row spread"><h2>History & statistics</h2><button id="exportBtn">Export CSV</button></div>
+  <div class="stats">
+    <div class="stat"><b id="allCalls">0</b><span class="muted">All calls</span></div>
+    <div class="stat"><b id="allGames">0</b><span class="muted">Games saved</span></div>
+    <div class="stat"><b id="sessions">0</b><span class="muted">Sessions</span></div>
+  </div>
+  <div class="muted" style="margin:12px 0 6px">All-number frequency report · B1–O75</div>
+  <div class="row" style="margin-bottom:8px">
+    <button id="sortFrequency" class="primary">Sort by frequency</button>
+    <button id="sortNumber">Sort by bingo number</button>
+  </div>
+  <div class="muted" style="margin-bottom:6px">Every number is listed, including numbers never called. Tap a number's row to see its count in each game.</div>
+  <div style="overflow-x:auto"><table id="frequencyTable" style="width:100%;border-collapse:collapse;font-size:13px">
+    <thead><tr><th style="text-align:left;padding:7px;border-bottom:1px solid #dfe6e0">Number</th><th style="text-align:right;padding:7px;border-bottom:1px solid #dfe6e0">Lifetime calls</th><th style="text-align:left;padding:7px;border-bottom:1px solid #dfe6e0">Game breakdown</th></tr></thead>
+    <tbody id="frequencyRows"></tbody>
+  </table></div>
+  <div class="muted" style="margin:12px 0 6px">Recent game history</div>
+  <div id="history" class="log">No completed games yet.</div>
+</section>
+
+<footer>
+Your records are saved in this browser on this iPhone. Export the CSV periodically for a backup. Microphone speech recognition depends on browser support and an internet connection; iPhone Safari support can vary. If recognition is unavailable, use the manual letter/number controls below.
+</footer>
+
+<script>
+(() => {
+ const STORE='bingoListener_v1';
+ const ranges={B:[1,15],I:[16,30],N:[31,45],G:[46,60],O:[61,75]};
+ const letters=['B','I','N','G','O'];
+ const $=id=>document.getElementById(id);
+ let data=load(), listening=false, recognition=null, currentTranscript='', frequencySort='number';
+ function load(){try{return JSON.parse(localStorage.getItem(STORE))||{sessions:[]}}catch(e){return {sessions:[]}}}
+ function save(){localStorage.setItem(STORE,JSON.stringify(data))}
+ function dateKey(){return new Date().toLocaleDateString('en-CA')}
+ function getSession(){let s=data.sessions[data.sessions.length-1];if(!s||s.date!==dateKey()||s.closed){s={date:dateKey(),games:[],closed:false};data.sessions.push(s)}if(!s.games.length||s.games[s.games.length-1].closed)s.games.push({number:s.games.length+1,calls:[],closed:false});return s}
+ let session=getSession();
+ function game(){return session.games[session.games.length-1]}
+ function label(n){for(const l of letters){const [a,b]=ranges[l];if(n>=a&&n<=b)return l+'-'+n}return ''}
+ function record(letter,n,source='speech'){
+   letter=String(letter).toUpperCase();n=Number(n);const [lo,hi]=ranges[letter]||[];
+   if(!lo||!Number.isInteger(n)||n<lo||n>hi){sayPending(letter,n);return false}
+   game().calls.push({letter,number:n,time:new Date().toISOString(),source});save();render();return true;
+ }
+ function sayPending(letter,n){$('pendingArea').classList.remove('hidden');if(ranges[letter])$('pendingLetter').value=letter;if(Number.isInteger(Number(n))&&Number(n)>=1&&Number(n)<=75)$('pendingNumber').value=String(n)}
+ function renderBoard(){
+   const board=$('board');board.innerHTML='';
+   letters.forEach(l=>{const d=document.createElement('div');d.className='colhead';d.textContent=l;board.append(d)});
+   const called=new Set(game().calls.map(c=>c.number));
+   for(let i=0;i<15;i++)letters.forEach(l=>{let n=ranges[l][0]+i,d=document.createElement('div');d.className='cell'+(called.has(n)?' called':'');d.textContent=n;board.append(d)});
+   $('calledCount').textContent=called.size+' of 75 called';
+ }
+ function render(){
+   $('sessionDate').textContent=session.date;$('gameLabel').textContent='Game '+game().number;
+   $('totalCalls').textContent=game().calls.length;$('uniqueCalls').textContent=new Set(game().calls.map(c=>c.number)).size;$('gameCount').textContent=session.games.length;
+   $('recentCalls').innerHTML=game().calls.length?game().calls.slice().reverse().slice(0,30).map(c=>'<span class="pill">'+c.letter+'-'+c.number+'</span>').join(''):'No calls recorded yet.';
+   const games=data.sessions.flatMap(s=>s.games.map(g=>({date:s.date,...g})));
+   const calls=games.flatMap(g=>g.calls.map(c=>({...c,date:g.date,game:g.number})));
+   $('allCalls').textContent=calls.length;$('allGames').textContent=games.length;$('sessions').textContent=data.sessions.length;
+   const countByNumber=Array.from({length:75},(_,i)=>({number:i+1,total:0,byGame:games.map(g=>({date:g.date,game:g.number,count:g.calls.filter(c=>c.number===i+1).length}))}));
+   calls.forEach(c=>{countByNumber[c.number-1].total++});
+   countByNumber.sort((a,b)=>frequencySort==='frequency'?(b.total-a.total||a.number-b.number):(a.number-b.number));
+   $('frequencyRows').innerHTML=countByNumber.map(item=>{
+     const breakdown=item.byGame.filter(g=>g.count>0).map(g=>'<span class="pill" style="font-size:11px">'+g.date+' G'+g.game+': '+g.count+'</span>').join('')||'<span class="muted">Not called yet</span>';
+     return '<tr><td style="padding:7px;border-bottom:1px solid #edf0ed;font-weight:700">'+label(item.number)+'</td><td style="padding:7px;text-align:right;border-bottom:1px solid #edf0ed;font-variant-numeric:tabular-nums">'+item.total+'</td><td style="padding:7px;border-bottom:1px solid #edf0ed">'+breakdown+'</td></tr>';
+   }).join('');
+   $('history').innerHTML=games.filter(g=>g.closed||g.calls.length).slice().reverse().slice(0,20).map(g=>'<div style="padding:7px 0;border-bottom:1px solid #edf0ed"><b>'+g.date+' · Game '+g.number+'</b><div class="muted">'+g.calls.length+' calls: '+g.calls.map(c=>c.letter+'-'+c.number).join(', ')+'</div></div>').join('')||'No completed games yet.';
+   renderBoard();
+ }
+ function parseCall(text){
+   const t=text.toUpperCase().replace(/[—–]/g,'-');
+   // Most reliable form: a bingo letter followed by a numeric call.
+   const m=t.match(/\b([BINGO])\s*[-:]?\s*(\d{1,2})\b/);
+   if(m){record(m[1],Number(m[2]));return true}
+   // Speech engines sometimes separate the letter and number with words.
+   const m2=t.match(/\b([BINGO])\s+(?:AS IN \w+\s+)?(\d{1,2})\b/);
+   if(m2){record(m2[1],Number(m2[2]));return true}
+   // Do not guess from a bare number: the letter is essential to avoid false calls.
+   $('transcript').textContent=text;
+   return false;
+ }
+ function start(){
+   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+   if(!SR){$('supportNote').textContent='Speech recognition is not available in this browser. You can still record calls manually below.';$('listenStatus').textContent='Manual entry';return}
+   try{
+     recognition=new SR();recognition.continuous=true;recognition.interimResults=false;recognition.lang='en-US';
+     recognition.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal){const t=e.results[i][0].transcript.trim();$('transcript').textContent=t;parseCall(t)}}};
+     recognition.onerror=e=>{$('listenStatus').textContent='Mic: '+e.error;if(e.error==='not-allowed'||e.error==='service-not-allowed')stop()};
+     recognition.onend=()=>{if(listening){try{recognition.start()}catch(e){}}};
+     listening=true;recognition.start();$('listenStatus').textContent='Listening';$('listenBtn').disabled=true;$('stopBtn').disabled=false;
+   }catch(e){$('listenStatus').textContent='Could not start';$('supportNote').textContent='Allow microphone access and try again.'}
+ }
+ function stop(){listening=false;if(recognition){try{recognition.stop()}catch(e){}}$('listenStatus').textContent='Not listening';$('listenBtn').disabled=false;$('stopBtn').disabled=true}
+ function exportCSV(){
+   const rows=[['Session date','Game','Call order','Letter','Number','Time','Source']];
+   data.sessions.forEach(s=>s.games.forEach(g=>g.calls.forEach((c,i)=>rows.push([s.date,g.number,i+1,c.letter,c.number,c.time,c.source]))));
+   const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+   const a=document.createElement('a'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.href=url;a.download='bingo-history.csv';a.click();URL.revokeObjectURL(url);
+ }
+ letters.forEach(l=>{const o=document.createElement('option');o.value=l;o.textContent=l;$('pendingLetter').append(o)});
+ // Replace the duplicate initial options with a clean list.
+ $('pendingLetter').innerHTML=letters.map(l=>'<option>'+l+'</option>').join('');
+ for(let n=1;n<=75;n++){const o=document.createElement('option');o.value=n;o.textContent=n;$('pendingNumber').append(o)}
+ $('listenBtn').onclick=start;$('stopBtn').onclick=stop;$('addPending').onclick=()=>{record($('pendingLetter').value,Number($('pendingNumber').value),'manual');$('pendingArea').classList.add('hidden')};
+ $('newGameBtn').onclick=()=>{game().closed=true;session.games.push({number:session.games.length+1,calls:[],closed:false});save();render()};
+ $('exportBtn').onclick=exportCSV;
+ $('sortFrequency').onclick=()=>{frequencySort='frequency';$('sortFrequency').classList.add('primary');$('sortNumber').classList.remove('primary');render()};
+ $('sortNumber').onclick=()=>{frequencySort='number';$('sortNumber').classList.add('primary');$('sortFrequency').classList.remove('primary');render()};
+ // Manual entry is always available as a fallback.
+ const manual=document.createElement('div');manual.className='row';manual.style.marginTop='10px';
+ manual.innerHTML='<select id="manualLetter">'+letters.map(l=>'<option>'+l+'</option>').join('')+'</select><select id="manualNumber"></select><button id="manualAdd" class="primary">Add call manually</button>';
+ $('transcript').parentElement.append(manual);
+ for(let n=1;n<=75;n++){const o=document.createElement('option');o.value=n;o.textContent=n;$('manualNumber').append(o)}
+ $('manualAdd').onclick=()=>record($('manualLetter').value,Number($('manualNumber').value),'manual');
+ render();
+})();
+</script>
+</body></html>
